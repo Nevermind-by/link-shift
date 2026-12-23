@@ -1,23 +1,45 @@
 #!/bin/bash
-# Release-сборка LinkShift.app и ZIP-архива в dist/.
+# Универсальная ad-hoc сборка LinkShift.app и ZIP-архива в dist/.
 # Требуются macOS и Xcode Command Line Tools; внешние зависимости не нужны.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 APP="dist/LinkShift.app"
 BIN="$APP/Contents/MacOS/LinkShift"
-ARCH="$(uname -m)"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)"
 MIN_MACOS_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' Resources/Info.plist)"
-ARCHIVE_NAME="LinkShift-${VERSION}-macOS-${ARCH}.zip"
-ARCHIVE="dist/$ARCHIVE_NAME"
-CACHE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/linkswitch-module-cache.XXXXXX")"
-trap 'rm -rf "$CACHE_DIR"' EXIT
+WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/linkswitch-build.XXXXXX")"
+trap 'rm -rf "$WORK_DIR"' EXIT
+MODULE_CACHE="$WORK_DIR/modules"
+THIN_DIR="$WORK_DIR/thin"
+mkdir -p "$THIN_DIR"
 
-case "$ARCH" in
-    arm64|x86_64) ;;
-    *) echo "неподдерживаемая архитектура сборки: $ARCH" >&2; exit 1 ;;
-esac
+# По умолчанию собираем оба среза. ARCHS=arm64 или ARCHS=x86_64 оставляет
+# один срез для быстрой локальной проверки.
+ARCHS="${ARCHS:-arm64 x86_64}"
+UNIQUE_ARCHS=""
+for arch in $ARCHS; do
+    case "$arch" in
+        arm64|x86_64) ;;
+        *) echo "неподдерживаемая архитектура сборки: $arch" >&2; exit 1 ;;
+    esac
+    case " $UNIQUE_ARCHS " in
+        *" $arch "*) echo "архитектура указана повторно: $arch" >&2; exit 1 ;;
+    esac
+    UNIQUE_ARCHS="$UNIQUE_ARCHS $arch"
+done
+UNIQUE_ARCHS="${UNIQUE_ARCHS# }"
+if [ -z "$UNIQUE_ARCHS" ]; then
+    echo 'не указана ни одна архитектура сборки' >&2
+    exit 1
+fi
+if [ "$UNIQUE_ARCHS" = "arm64 x86_64" ] || [ "$UNIQUE_ARCHS" = "x86_64 arm64" ]; then
+    PACKAGE_ARCH="universal"
+else
+    PACKAGE_ARCH="$UNIQUE_ARCHS"
+fi
+ARCHIVE_NAME="LinkShift-${VERSION}-macOS-${PACKAGE_ARCH}.zip"
+ARCHIVE="dist/$ARCHIVE_NAME"
 
 # Иконка: по умолчанию тёмная. APPICON=light ./build.sh - светлая.
 # В одном .icns macOS не хранит обе версии, вариант оформления требует
@@ -32,10 +54,29 @@ if [ ! -f "Resources/$ICON.icns" ]; then
     exit 1
 fi
 
-echo "== сборка бинаря"
+echo "== сборка бинарей: $UNIQUE_ARCHS"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-swiftc -O -target "${ARCH}-apple-macosx${MIN_MACOS_VERSION}" -module-cache-path "$CACHE_DIR" -parse-as-library -o "$BIN" Sources/*.swift
+THIN_BINARIES=()
+for arch in $UNIQUE_ARCHS; do
+    THIN="$THIN_DIR/LinkShift-$arch"
+    swiftc -O -target "${arch}-apple-macosx${MIN_MACOS_VERSION}" -module-cache-path "$MODULE_CACHE" -parse-as-library -o "$THIN" Sources/*.swift
+    THIN_BINARIES+=("$THIN")
+done
+if [ "${#THIN_BINARIES[@]}" -eq 1 ]; then
+    cp "${THIN_BINARIES[0]}" "$BIN"
+else
+    lipo -create "${THIN_BINARIES[@]}" -output "$BIN"
+fi
+echo "== проверка архитектур"
+ACTUAL_ARCHS="$(lipo -archs "$BIN")"
+echo "$ACTUAL_ARCHS"
+for arch in $UNIQUE_ARCHS; do
+    case " $ACTUAL_ARCHS " in
+        *" $arch "*) ;;
+        *) echo "в сборке нет архитектуры: $arch" >&2; exit 1 ;;
+    esac
+done
 
 echo "== Info.plist"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
