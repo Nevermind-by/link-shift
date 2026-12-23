@@ -1,0 +1,18 @@
+# Сборка и промежуточные файлы
+build/
+dist/
+modulecache-build/
+*.dSYM/
+*.swiftmodule
+*.pcm
+
+# Системный мусор
+.DS_Store
+
+# Локальные секреты и параметры окружения
+.env
+.env.*
+!.env.example
+*.p12
+*.pfx
+*.mobileprovision

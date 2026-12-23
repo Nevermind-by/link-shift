@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Версия инструментов
+        run: swift --version
+
+      - name: Тесты логики
+        run: ./test.sh
+
+      - name: Release-сборка приложения
+        run: ./build.sh
+
+      - name: Проверка ZIP и SHA-256
+        run: |
+          (cd dist && shasum -a 256 -c LinkShift-*.zip.sha256)
+          mkdir -p "$RUNNER_TEMP/linkswitch-release"
+          ditto -x -k dist/LinkShift-*.zip "$RUNNER_TEMP/linkswitch-release"
+          codesign --verify --verbose=1 "$RUNNER_TEMP/linkswitch-release/LinkShift.app"
+
+      - name: Проверка CLI на ссылке
+        run: |
+          ./dist/LinkShift.app/Contents/MacOS/LinkShift --help
+          ./dist/LinkShift.app/Contents/MacOS/LinkShift \
+            --explain 'https://www.figma.com/file/abc' --source com.tinyspeck.slackmacgap

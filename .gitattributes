@@ -1,0 +1,5 @@
+* text=auto eol=lf
+
+# Бинарные файлы не нормализуем
+*.icns binary
+*.png binary
