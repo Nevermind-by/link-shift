@@ -12,12 +12,11 @@ enum RouteCheckModel {
     static func evaluate(rawURL: String,
                          source: SourceApp?,
                          rules: [Rule],
-                         fallbackBrowserBundleID: String?,
+                         settings: Settings,
                          selfBundleID: String) -> RouteCheckOutcome {
         guard let draft = LinkDraftParser.parse(rawURL) else { return .invalidURL }
-        let fallback = fallbackBrowserBundleID == selfBundleID ? nil : fallbackBrowserBundleID
-        switch RuleEngine.resolve(url: draft.url, source: source, rules: rules,
-                                  fallbackBrowserBundleID: fallback) {
+        switch RoutingPolicy.resolve(url: draft.url, source: source, rules: rules,
+                                     settings: settings, selfBundleID: selfBundleID) {
         case .prompt:
             return .prompt
         case .destination(let destination, let rule):
@@ -28,7 +27,7 @@ enum RouteCheckModel {
                     warning = L10n.text("Правило указывает на неподдерживаемое приложение. Link Shift предложит выбрать назначение.")
                 }
             } else if destination.bundleID == selfBundleID || BrowserCatalog.browser(forBundleID: destination.bundleID) == nil {
-                warning = L10n.text("Браузер назначения не найден. Link Shift предложит выбрать другое приложение.")
+                warning = L10n.text("Браузер назначения не найден. Link Shift покажет окно выбора.")
             }
             return .destination(name: name, kind: destination.kind, rule: rule.map(describe), warning: warning)
         }

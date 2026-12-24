@@ -184,7 +184,7 @@ final class RouteCheckWindowController: NSObject, NSWindowDelegate, NSTextFieldD
             rawURL: urlField.stringValue,
             source: source,
             rules: storage.rules,
-            fallbackBrowserBundleID: storage.settings.fallbackBrowserBundleID,
+            settings: storage.settings,
             selfBundleID: Bundle.main.bundleIdentifier ?? AppIdentity.bundleID
         )
         show(outcome)
@@ -201,7 +201,7 @@ final class RouteCheckWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         case .prompt:
             resultTitle.textColor = .labelColor
             resultTitle.stringValue = L10n.text("Правило не найдено")
-            resultDetail.stringValue = L10n.text("Link Shift покажет выбор приложения: запасной браузер не задан.")
+            resultDetail.stringValue = L10n.text("Link Shift покажет окно выбора: куда открыть ссылку и запомнить ли выбор.")
         case .destination(let name, let kind, let rule, let warning):
             if let warning {
                 resultTitle.textColor = .systemOrange
@@ -213,7 +213,7 @@ final class RouteCheckWindowController: NSObject, NSWindowDelegate, NSTextFieldD
                 resultTitle.textColor = .labelColor
                 resultTitle.stringValue = L10n.format(kind == .application ? "Откроется в приложении %@" : "Откроется в %@", name)
                 resultDetail.stringValue = rule.map { L10n.format("Сработает правило: %@", $0) }
-                    ?? L10n.text("Сработает запасной браузер.")
+                    ?? L10n.text("Правило не найдено. Включён автоматический режим: ссылка откроется в выбранном браузере.")
             }
         }
     }

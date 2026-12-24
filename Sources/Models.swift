@@ -190,33 +190,40 @@ struct RuleStoreFile: Codable {
     static let currentVersion = 4
 }
 
+/// Что делать со ссылкой, для которой не нашлось ни одного правила.
+enum UnmatchedRuleBehavior: String, Codable, Equatable {
+    /// Показать окно выбора. Это поведение по умолчанию, в том числе для старых файлов настроек.
+    case ask
+    /// Сразу открыть в явно выбранном браузере для ссылок без правила.
+    case openBrowser
+}
+
 /// Настройки приложения, лежат рядом с правилами.
 struct Settings: Codable, Equatable {
-    /// Браузер, который был по умолчанию до Link Shift.
-    /// Нужен, чтобы непонятные ссылки уходили туда, а не обратно в Link Shift.
+    /// Браузер для автоматического режима, когда правило не найдено.
+    /// Может быть запомнен заранее, но без режима openBrowser не используется.
     var fallbackBrowserBundleID: String?
-    /// Источники и домены, для которых панель выбора уже показывалась.
-    var promptedSourceBundleIDs: Set<String> = []
-    var promptedAppHosts: Set<String> = []
+    var unmatchedRuleBehavior: UnmatchedRuleBehavior = .ask
 
     static let empty = Settings(fallbackBrowserBundleID: nil)
 
     private enum CodingKeys: String, CodingKey {
-        case fallbackBrowserBundleID, promptedSourceBundleIDs, promptedAppHosts
+        case fallbackBrowserBundleID, unmatchedRuleBehavior
     }
 
     init(fallbackBrowserBundleID: String?,
-         promptedSourceBundleIDs: Set<String> = [], promptedAppHosts: Set<String> = []) {
+         unmatchedRuleBehavior: UnmatchedRuleBehavior = .ask) {
         self.fallbackBrowserBundleID = fallbackBrowserBundleID
-        self.promptedSourceBundleIDs = promptedSourceBundleIDs
-        self.promptedAppHosts = promptedAppHosts
+        self.unmatchedRuleBehavior = unmatchedRuleBehavior
     }
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         fallbackBrowserBundleID = try values.decodeIfPresent(String.self, forKey: .fallbackBrowserBundleID)
-        promptedSourceBundleIDs = try values.decodeIfPresent(Set<String>.self, forKey: .promptedSourceBundleIDs) ?? []
-        promptedAppHosts = try values.decodeIfPresent(Set<String>.self, forKey: .promptedAppHosts) ?? []
+        // Старые файлы не содержат режим. Неизвестное значение не должно
+        // сбрасывать остальные настройки: безопаснее спросить пользователя.
+        unmatchedRuleBehavior = (try? values.decodeIfPresent(UnmatchedRuleBehavior.self,
+                                                              forKey: .unmatchedRuleBehavior)) ?? .ask
     }
 }
 
@@ -291,11 +298,6 @@ enum RuleStoreCoder {
     }
 
     static func encodeSettings(_ settings: Settings) throws -> Data {
-        guard settings.promptedSourceBundleIDs.count <= 10_000,
-              settings.promptedAppHosts.count <= 10_000 else {
-            throw NSError(domain: "Link Shift", code: 10,
-                          userInfo: [NSLocalizedDescriptionKey: L10n.text("Файл настроек превышает допустимый размер")])
-        }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(SettingsFile(version: SettingsFile.currentVersion, settings: settings))
@@ -457,5 +459,27 @@ enum RuleEngine {
         guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
         components.scheme = scheme
         return components.url
+    }
+}
+
+/// Единое правило для ссылок без совпавшего правила.
+/// Приложение, предпросмотр и CLI обязаны спрашивать эту политику, а не
+/// использовать сохранённый браузер напрямую.
+enum RoutingPolicy {
+    static func resolve(url: URL,
+                        source: SourceApp?,
+                        rules: [Rule],
+                        settings: Settings,
+                        selfBundleID: String) -> RuleEngine.Resolution {
+        let fallback: String?
+        if settings.unmatchedRuleBehavior == .openBrowser,
+           let saved = settings.fallbackBrowserBundleID,
+           saved != selfBundleID {
+            fallback = saved
+        } else {
+            fallback = nil
+        }
+        return RuleEngine.resolve(url: url, source: source, rules: rules,
+                                  fallbackBrowserBundleID: fallback)
     }
 }

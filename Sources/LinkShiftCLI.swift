@@ -51,25 +51,23 @@ enum LinkShiftCLI {
             SourceApp(bundleID: $0, displayName: $0, pid: nil, bundleURL: nil)
         }
         let selfBundleID = Bundle.main.bundleIdentifier ?? AppIdentity.bundleID
-        let fallback = storage.settings.fallbackBrowserBundleID == selfBundleID
-            ? nil
-            : storage.settings.fallbackBrowserBundleID
-        let resolution = RuleEngine.resolve(url: url,
-                                            source: source,
-                                            rules: storage.rules,
-                                            fallbackBrowserBundleID: fallback)
+        let resolution = RoutingPolicy.resolve(url: url,
+                                               source: source,
+                                               rules: storage.rules,
+                                               settings: storage.settings,
+                                               selfBundleID: selfBundleID)
 
         print(L10n.format("URL: %@://%@", url.scheme ?? "https", host))
         print(L10n.format("Источник: %@", sourceID ?? L10n.text("не задан; правила источника не учитываются")))
         switch resolution {
         case .prompt:
             print(L10n.text("Правило: не найдено"))
-            print(L10n.text("Результат: Link Shift покажет панель выбора; браузер по умолчанию не сохранён."))
+            print(L10n.text("Результат: Link Shift покажет окно выбора: куда открыть ссылку и запомнить ли выбор."))
         case .destination(let destination, let rule):
             if let rule {
                 print(L10n.format("Правило: %@", describe(rule)))
             } else {
-                print(L10n.text("Правило: правило по умолчанию"))
+                print(L10n.text("Правило: не найдено; включён автоматический режим"))
             }
             print(L10n.format("Цель: %@ %@", L10n.text(destination.kind == .application ? "приложение" : "браузер"), destination.bundleID))
             if destination.kind == .application {
@@ -81,24 +79,11 @@ enum LinkShiftCLI {
                 } else {
                     print(L10n.text("Предупреждение: приложение не поддерживается для открытия ссылок. Обычный запуск предложит выбрать приложение."))
                 }
-            }
-            if rule == nil && shouldPromptForFirstUse(sourceID: sourceID, rules: storage.rules, settings: storage.settings) {
-                print(L10n.text("Примечание: обычный запуск может показать панель при первом обращении."))
+            } else if BrowserCatalog.browser(forBundleID: destination.bundleID) == nil {
+                print(L10n.text("Предупреждение: браузер назначения не найден. Обычный запуск покажет окно выбора."))
             }
         }
         return 0
-    }
-
-    private static func shouldPromptForFirstUse(sourceID: String?,
-                                                rules: [Rule],
-                                                settings: Settings) -> Bool {
-        if let sourceID {
-            let hasCatchAll = rules.contains { $0.sourceBundleID == sourceID && $0.host == nil && $0.pathPattern == nil }
-            if !hasCatchAll && !settings.promptedSourceBundleIDs.contains(sourceID) {
-                return true
-            }
-        }
-        return false
     }
 
     private static func describe(_ rule: Rule) -> String {

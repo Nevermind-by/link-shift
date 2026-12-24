@@ -78,30 +78,43 @@ final class PolicyRunner {
         let browserRule = Rule(id: UUID(uuidString: "AAAAAAAA-0000-0000-0000-000000000001")!,
                                host: "example.com", destination: .browser("com.apple.Safari"))
         let outcome = RouteCheckModel.evaluate(rawURL: "https://www.example.com/path?q=1", source: nil,
-                                               rules: [browserRule], fallbackBrowserBundleID: "org.mozilla.firefox",
+                                               rules: [browserRule],
+                                               settings: Settings(fallbackBrowserBundleID: "org.mozilla.firefox"),
                                                selfBundleID: "io.github.nevermindby.LinkShift")
         equal(outcome, .destination(name: "Safari", kind: .browser, rule: "example.com", warning: nil),
               "предпросмотр показывает сработавшее правило и браузер")
+        let savedOpera = Settings(fallbackBrowserBundleID: "com.operasoftware.OperaGX")
+        equal(RouteCheckModel.evaluate(rawURL: "https://other.example/a", source: nil,
+                                       rules: [browserRule], settings: savedOpera,
+                                       selfBundleID: "io.github.nevermindby.LinkShift"), .prompt,
+              "в режиме по умолчанию сохранённый запасной браузер не отменяет окно выбора")
+        let knownSource = SourceApp(bundleID: "com.tdesktop.Telegram", displayName: "Telegram")
+        equal(RouteCheckModel.evaluate(rawURL: "https://other.example/a", source: knownSource,
+                                       rules: [browserRule], settings: savedOpera,
+                                       selfBundleID: "io.github.nevermindby.LinkShift"), .prompt,
+              "известное приложение без правила тоже получит окно выбора")
         let fallback = RouteCheckModel.evaluate(rawURL: "https://other.example/a", source: nil,
-                                                rules: [browserRule], fallbackBrowserBundleID: "com.apple.Safari",
+                                                rules: [browserRule],
+                                                settings: Settings(fallbackBrowserBundleID: "com.apple.Safari",
+                                                                   unmatchedRuleBehavior: .openBrowser),
                                                 selfBundleID: "io.github.nevermindby.LinkShift")
         if case .destination(let name, _, let rule, let warning) = fallback {
-            equal(name, "Safari", "показан запасной браузер")
+            equal(name, "Safari", "в автоматическом режиме показан выбранный браузер без правила")
             equal(rule, nil, "запасной маршрут не выдаёт себя за правило")
             equal(warning, nil, "установленный запасной браузер доступен")
         } else {
             check(false, "ожидался маршрут в запасной браузер")
         }
-        equal(RouteCheckModel.evaluate(rawURL: "not a url", source: nil, rules: [], fallbackBrowserBundleID: nil,
+        equal(RouteCheckModel.evaluate(rawURL: "not a url", source: nil, rules: [], settings: Settings.empty,
                                        selfBundleID: "self"), .invalidURL, "невалидная ссылка не открывает панель")
         equal(RouteCheckModel.evaluate(rawURL: "https://example.com", source: nil, rules: [],
-                                       fallbackBrowserBundleID: nil, selfBundleID: "self"), .prompt,
-              "без правила и запасного браузера будет выбор")
+                                       settings: Settings.empty, selfBundleID: "self"), .prompt,
+              "без правила и без сохранённого браузера будет выбор")
         let unsupportedRule = Rule(host: "private.example",
                                    destination: .application("com.example.unknown", scheme: "unknown"))
         if case .destination(_, _, _, let warning) = RouteCheckModel.evaluate(
             rawURL: "https://private.example/open", source: nil, rules: [unsupportedRule],
-            fallbackBrowserBundleID: nil, selfBundleID: "self") {
+            settings: Settings.empty, selfBundleID: "self") {
             check(warning != nil, "неподдерживаемое приложение даёт предупреждение, а не ложный успех")
         } else {
             check(false, "ожидалось предупреждение о приложении")
