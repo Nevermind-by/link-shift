@@ -109,6 +109,9 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSSearchFieldD
     private var defaultBrowserDetail: NSTextField?
     private var defaultBrowserBadge: NSView?
     private var defaultBrowserButton: NSButton?
+    private var unmatchedBehaviorPopup: NSPopUpButton?
+    private var fallbackRow: NSView?
+    private var fallbackRowSeparator: NSView?
     private var fallbackPopup: NSPopUpButton?
 
     /// Отмена удаления правил: окно берёт менеджер у делегата.
@@ -138,6 +141,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSSearchFieldD
 
     private var hasShownRulesLoadWarning = false
     var isDefaultBrowser: (() -> Bool)?
+    /// Имя фактического обработчика http и https, когда это не Link Shift.
+    var systemBrowserName: (() -> String?)?
     var onSetDefaultBrowser: (() -> Void)?
 
     init(storage: RuleStorage) {
@@ -418,24 +423,24 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSSearchFieldD
         launch.setAccessibilityLabel(L10n.text("Запускать при входе"))
         launchAtLoginButton = launch
 
-        let badge = settingsBadge(L10n.text("Включён"))
+        let badge = settingsBadge(L10n.text("Включено"))
         defaultBrowserBadge = badge
 
-        let defaultButton = NSButton(title: L10n.text("Назначить Link Shift"),
+        let defaultButton = NSButton(title: L10n.text("Включить Link Shift"),
                                      target: self,
                                      action: #selector(setDefaultBrowser))
         defaultButton.bezelStyle = .rounded
         defaultButton.bezelColor = .controlAccentColor
         defaultButton.contentTintColor = .white
         defaultButton.attributedTitle = NSAttributedString(
-            string: L10n.text("Назначить Link Shift"),
+            string: L10n.text("Включить Link Shift"),
             attributes: [.foregroundColor: NSColor.white,
                          .font: NSFont.systemFont(ofSize: 13, weight: .medium)]
         )
         defaultButton.heightAnchor.constraint(equalToConstant: 32).isActive = true
         defaultBrowserButton = defaultButton
 
-        let defaultTitle = NSTextField(labelWithString: L10n.text("Браузер по умолчанию"))
+        let defaultTitle = NSTextField(labelWithString: L10n.text("Обработка ссылок из других приложений"))
         defaultTitle.font = .systemFont(ofSize: 15, weight: .medium)
         let defaultDetail = NSTextField(labelWithString: "")
         defaultDetail.font = .systemFont(ofSize: 12)
@@ -445,13 +450,28 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSSearchFieldD
         defaultBrowserTitle = defaultTitle
         defaultBrowserDetail = defaultDetail
 
+        let behavior = NSPopUpButton(frame: .zero, pullsDown: false)
+        behavior.addItem(withTitle: L10n.text("Спрашивать, куда открыть"))
+        behavior.addItem(withTitle: L10n.text("Открывать автоматически"))
+        behavior.target = self
+        behavior.action = #selector(unmatchedBehaviorChanged)
+        behavior.setAccessibilityLabel(L10n.text("Если правило не найдено"))
+        behavior.heightAnchor.constraint(equalToConstant: controlHeight).isActive = true
+        behavior.widthAnchor.constraint(equalToConstant: 230).isActive = true
+        unmatchedBehaviorPopup = behavior
+
         let fallback = NSPopUpButton(frame: .zero, pullsDown: false)
         fallback.target = self
         fallback.action = #selector(fallbackChanged)
-        fallback.setAccessibilityLabel(L10n.text("Запасной браузер"))
+        fallback.setAccessibilityLabel(L10n.text("Браузер для ссылок без правила"))
         fallback.heightAnchor.constraint(equalToConstant: controlHeight).isActive = true
-        fallback.widthAnchor.constraint(equalToConstant: 190).isActive = true
+        fallback.widthAnchor.constraint(equalToConstant: 230).isActive = true
         fallbackPopup = fallback
+
+        let fallbackRow = settingsRow(title: L10n.text("Браузер для ссылок без правила"),
+                                      detail: L10n.text("Куда сразу открывать ссылки без подходящего правила."),
+                                      control: fallback)
+        self.fallbackRow = fallbackRow
 
         let generalCard = settingsCard(title: L10n.text("Основные"), rows: [
             settingsRow(title: L10n.text("Запускать при входе"),
@@ -461,10 +481,15 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSSearchFieldD
         let linksCard = settingsCard(title: L10n.text("Ссылки"), rows: [
             settingsRow(titleStack: NSStackView(views: [defaultTitle, defaultDetail]),
                         control: NSStackView(views: [badge, defaultButton])),
-            settingsRow(title: L10n.text("Запасной браузер"),
-                        detail: L10n.text("Если правила нет."),
-                        control: fallback)
+            settingsRow(title: L10n.text("Если правило не найдено"),
+                        detail: L10n.text("Что делать, если ни одно правило не подошло."),
+                        control: behavior),
+            fallbackRow
         ])
+        if let inner = linksCard.subviews.compactMap({ $0 as? NSStackView }).first,
+           let index = inner.arrangedSubviews.firstIndex(where: { $0 === fallbackRow }), index > 0 {
+            fallbackRowSeparator = inner.arrangedSubviews[index - 1]
+        }
 
         let cards = NSStackView(views: [generalCard, linksCard])
         // После удаления сетевых значков в «Основных» осталась одна строка.
@@ -564,6 +589,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSSearchFieldD
         inner.alignment = .leading
         inner.distribution = .fill
         inner.spacing = 0
+        inner.detachesHiddenViews = true
         inner.translatesAutoresizingMaskIntoConstraints = false
         card.addSubview(inner)
         NSLayoutConstraint.activate([
@@ -627,11 +653,15 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSSearchFieldD
         defaultBrowserBadge?.isHidden = !isDefault
         defaultBrowserButton?.isHidden = isDefault
         if isDefault {
-            defaultBrowserDetail?.stringValue = L10n.text("Обрабатывает веб-ссылки.")
+            defaultBrowserDetail?.stringValue = L10n.text("Link Shift получает ссылки http и https и направляет их по правилам.")
         } else {
-            let current = BrowserCatalog.displayName(forBundleID: storage.settings.fallbackBrowserBundleID ?? "")
-            defaultBrowserDetail?.stringValue = L10n.format("Сейчас ссылки обрабатывает %@. Правила не работают.", current)
+            let current = systemBrowserName?() ?? L10n.text("другой браузер")
+            defaultBrowserDetail?.stringValue = L10n.format("Сейчас ссылки из других приложений открывает %@. Правила Link Shift не применяются.", current)
         }
+        let automatic = storage.settings.unmatchedRuleBehavior == .openBrowser
+        unmatchedBehaviorPopup?.selectItem(at: automatic ? 1 : 0)
+        fallbackRow?.isHidden = !automatic
+        fallbackRowSeparator?.isHidden = !automatic
     }
 
     @objc private func toggleLaunchAtLogin() {
@@ -653,6 +683,45 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSSearchFieldD
 
     @objc private func setDefaultBrowser() {
         onSetDefaultBrowser?()
+        updateSettingsUI()
+    }
+
+    @objc private func unmatchedBehaviorChanged() {
+        guard let popup = unmatchedBehaviorPopup else { return }
+        if popup.indexOfSelectedItem == 1 {
+            let browsers = BrowserCatalog.installed()
+            guard !browsers.isEmpty else {
+                presentError(L10n.text("Не нашёл ни одного браузера"))
+                updateSettingsUI()
+                return
+            }
+            let saved = storage.settings.fallbackBrowserBundleID
+            let hasSavedBrowser = saved.map { id in browsers.contains { $0.bundleID == id } } ?? false
+            if !hasSavedBrowser {
+                // Автоматический режим без доступного браузера не имеет смысла.
+                // Выбираем первый установленный явно и сразу показываем его в списке.
+                guard storage.updateFallbackBrowser(browsers[0].bundleID) else {
+                    presentError(storage.lastError ?? L10n.text("Не удалось сохранить настройку"))
+                    updateSettingsUI()
+                    return
+                }
+                updateFallbackPopup()
+                storage.log("браузер для ссылок без правила: \(browsers[0].bundleID)")
+            }
+            guard storage.updateUnmatchedRuleBehavior(.openBrowser) else {
+                presentError(storage.lastError ?? L10n.text("Не удалось сохранить настройку"))
+                updateSettingsUI()
+                return
+            }
+            storage.log("режим без правила: открывать автоматически")
+        } else {
+            guard storage.updateUnmatchedRuleBehavior(.ask) else {
+                presentError(storage.lastError ?? L10n.text("Не удалось сохранить настройку"))
+                updateSettingsUI()
+                return
+            }
+            storage.log("режим без правила: спрашивать")
+        }
         updateSettingsUI()
     }
 
@@ -693,7 +762,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSSearchFieldD
             updateFallbackPopup()
             return
         }
-        storage.log("запасной браузер: \(browsers[popup.indexOfSelectedItem].bundleID)")
+        storage.log("браузер для ссылок без правила: \(browsers[popup.indexOfSelectedItem].bundleID)")
     }
 
     // MARK: - Список правил

@@ -124,6 +124,42 @@ final class Runner {
                                  fallbackBrowserBundleID: nil), .prompt,
               "URL без host - спросить")
 
+        // MARK: режим для ссылок без правила
+        let savedOperaGX = Settings(fallbackBrowserBundleID: "com.operasoftware.OperaGX")
+        equal(RoutingPolicy.resolve(url: url, source: slack, rules: [], settings: savedOperaGX,
+                                    selfBundleID: "io.github.nevermindby.LinkSwitch"), .prompt,
+              "по умолчанию сохранённый браузер не используется: известное приложение получает выбор")
+        equal(RoutingPolicy.resolve(url: url, source: nil, rules: [], settings: savedOperaGX,
+                                    selfBundleID: "io.github.nevermindby.LinkSwitch"), .prompt,
+              "неизвестный источник без правила тоже получает выбор")
+        if case .destination(let destination, let rule) = RoutingPolicy.resolve(
+            url: url, source: slack, rules: [slackRule], settings: savedOperaGX,
+            selfBundleID: "io.github.nevermindby.LinkSwitch") {
+            equal(destination.bundleID, "com.google.Chrome", "совпавшее правило важнее режима без правила")
+            equal(rule?.id, slackRule.id, "в режиме «спрашивать» срабатывает сохранённое правило")
+        } else {
+            check(false, "ожидалось совпавшее правило")
+        }
+        var automatic = savedOperaGX
+        automatic.unmatchedRuleBehavior = .openBrowser
+        if case .destination(let destination, let rule) = RoutingPolicy.resolve(
+            url: url, source: slack, rules: [], settings: automatic,
+            selfBundleID: "io.github.nevermindby.LinkSwitch") {
+            equal(destination.bundleID, "com.operasoftware.OperaGX", "автоматический режим использует выбранный браузер")
+            equal(rule, nil, "автоматический маршрут не выдаёт себя за правило")
+        } else {
+            check(false, "ожидался автоматический маршрут в выбранный браузер")
+        }
+        var automaticWithoutBrowser = Settings(fallbackBrowserBundleID: nil,
+                                               unmatchedRuleBehavior: .openBrowser)
+        equal(RoutingPolicy.resolve(url: url, source: slack, rules: [], settings: automaticWithoutBrowser,
+                                    selfBundleID: "io.github.nevermindby.LinkSwitch"), .prompt,
+              "автоматический режим без браузера безопасно показывает выбор")
+        automaticWithoutBrowser.fallbackBrowserBundleID = "io.github.nevermindby.LinkSwitch"
+        equal(RoutingPolicy.resolve(url: url, source: slack, rules: [], settings: automaticWithoutBrowser,
+                                    selfBundleID: "io.github.nevermindby.LinkSwitch"), .prompt,
+              "автоматический режим не открывает ссылку повторно в самом Link Shift")
+
         // точный хост важнее шаблона при равной специфичности
         let wide = Rule(host: "*.company.com", destination: .browser("com.apple.Safari"),
                         createdAt: Date(timeIntervalSince1970: 1))
@@ -302,6 +338,17 @@ final class Runner {
         storageB.updateFallbackBrowser("com.apple.Safari")
         let reloadedB = RuleStorage(directory: dirB)
         equal(reloadedB.settings.fallbackBrowserBundleID, "com.apple.Safari", "браузер по умолчанию сохранён")
+        equal(reloadedB.settings.unmatchedRuleBehavior, .ask, "старый файл без режима спрашивает по умолчанию")
+        check(storageB.updateUnmatchedRuleBehavior(.openBrowser), "автоматический режим сохранён")
+        let reloadedMode = RuleStorage(directory: dirB)
+        equal(reloadedMode.settings.unmatchedRuleBehavior, .openBrowser, "режим переживает перезапуск")
+        equal(reloadedMode.settings.fallbackBrowserBundleID, "com.apple.Safari",
+              "смена режима не затирает выбранный браузер")
+        let legacySettings = try? RuleStoreCoder.decodeSettings(
+            Data(#"{"version":1,"settings":{"fallbackBrowserBundleID":"com.operasoftware.OperaGX","promptedSourceBundleIDs":["com.tdesktop.Telegram"]}}"#.utf8))
+        equal(legacySettings?.unmatchedRuleBehavior, .ask, "прежние настройки с Opera GX переходят в режим «спрашивать»")
+        equal(legacySettings?.fallbackBrowserBundleID, "com.operasoftware.OperaGX",
+              "прежний браузер сохранён как значение для явного автоматического режима")
 
         // миграция старого файла на диске
         let legacyFile = dirC.appendingPathComponent("rules.json")

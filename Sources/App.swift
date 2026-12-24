@@ -13,6 +13,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return self.systemDefaultBrowser() == self.selfBundleID
         }
         controller.onSetDefaultBrowser = { [weak self] in self?.makeDefaultBrowser() }
+        controller.systemBrowserName = { [weak self] in
+            guard let self, let system = self.systemDefaultBrowser(), system != self.selfBundleID else { return nil }
+            return BrowserCatalog.displayName(forBundleID: system)
+        }
         return controller
     }()
     private var statusItem: NSStatusItem?
@@ -40,7 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setupStatusItem()
         registerGlobalHotKey()
         ready = true
-        storage.log("запуск, правил: \(storage.rules.count), браузер по умолчанию: \(storage.settings.fallbackBrowserBundleID ?? "неизвестен")")
+        storage.log("запуск, правил: \(storage.rules.count), режим без правила: \(storage.settings.unmatchedRuleBehavior.rawValue), браузер без правила: \(storage.settings.fallbackBrowserBundleID ?? "не выбран")")
         showNextIfPossible()
         if let screen = ProcessInfo.processInfo.environment["LINK_SHIFT_OPEN_WINDOW"] {
             switch screen {
@@ -81,8 +85,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: - Браузер по умолчанию
 
     /// Пока Link Shift не назначен обработчиком, системный браузер - не он.
-    /// Запоминаем его только при первом запуске: выбранный пользователем
-    /// запасной браузер не должен меняться при каждом старте приложения.
+    /// Запоминаем его, пока браузер для ссылок без правила не выбран. Это только
+    /// начальное значение для автоматического режима; на режим «спрашивать»
+    /// оно не влияет и при запуске не перезаписывается.
     private func rememberSystemBrowser() {
         guard let system = systemDefaultBrowser() else { return }
         if system == selfBundleID { return }
@@ -92,7 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Toast.show(L10n.text("Не удалось сохранить браузер для ссылок без правил"), detail: storage.lastError)
             return
         }
-        storage.log("запомнен браузер по умолчанию: \(system)")
+        storage.log("запомнен системный браузер для автоматического режима: \(system)")
     }
 
     private func systemDefaultBrowser() -> String? {
@@ -112,29 +117,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if pending.contains(where: { $0.url == request.url }) { return }
         lastRequest = request
 
-        let fallback = storage.settings.fallbackBrowserBundleID == selfBundleID
-            ? nil
-            : storage.settings.fallbackBrowserBundleID
-        let resolution = RuleEngine.resolve(url: request.url,
-                                            source: request.source,
-                                            rules: storage.rules,
-                                            fallbackBrowserBundleID: fallback)
+        let resolution = RoutingPolicy.resolve(url: request.url,
+                                               source: request.source,
+                                               rules: storage.rules,
+                                               settings: storage.settings,
+                                               selfBundleID: selfBundleID)
         switch resolution {
         case .destination(let destination, let rule):
-            // Молчаливое правило по умолчанию не должно отнимать возможность
-            // создать правило вообще. Для незнакомого приложения-источника
-            // предлагаем выбрать назначение один раз.
-            if rule == nil, destination.kind == .browser,
-               shouldAskOnce(for: request) {
-                if !storage.markPrompted(sourceBundleID: request.source?.bundleID, appHost: nil) {
-                    storage.log("не удалось сохранить факт показа панели: \(storage.lastError ?? "неизвестная ошибка")")
-                }
-                storage.log("первый раз для \(request.host) от \(request.source?.bundleID ?? "неизвестного источника"), спрашиваю")
-                pending.append(request)
-                showNextIfPossible()
-                return
-            }
-            let label = rule.map { "правило \($0.logLabel)" } ?? "правило по умолчанию"
+            let label = rule.map { "правило \($0.logLabel)" } ?? "правило не найдено, автоматический режим"
             if destination.kind == .browser, destination.bundleID == selfBundleID {
                 storage.log("\(label) указывает на сам Link Shift, спрашиваю")
             } else {
@@ -146,25 +136,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         pending.append(request)
         showNextIfPossible()
-    }
-
-    /// Правило вида «любой сайт из этого приложения»: только оно означает,
-    /// что для источника решение принято целиком. Правило для пары сайт+источник
-    /// про остальные ссылки из этого приложения ничего не говорит.
-    private func hasCatchAllRule(forSource bundleID: String) -> Bool {
-        storage.rules.contains { $0.sourceBundleID == bundleID && $0.host == nil && $0.pathPattern == nil }
-    }
-
-    /// Спрашиваем один раз, когда из приложения ещё не приходило ссылок и
-    /// общего правила для него нет. Приложение-источник может быть неизвестно:
-    /// тогда решает запасной браузер и панель не показывается.
-    private func shouldAskOnce(for request: LinkRequest) -> Bool {
-        if let sourceID = request.source?.bundleID,
-           !hasCatchAllRule(forSource: sourceID),
-           !storage.settings.promptedSourceBundleIDs.contains(sourceID) {
-            return true
-        }
-        return false
     }
 
     private func showNextIfPossible() {
@@ -479,23 +450,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         defer { settingsWindow.refresh() }
         if let system = systemDefaultBrowser(), system != selfBundleID,
            storage.settings.fallbackBrowserBundleID == nil {
-            guard storage.seedFallbackBrowser(system) else {
-                Toast.show(L10n.text("Не удалось сохранить браузер для ссылок без правил"), detail: storage.lastError)
-                return
+            if storage.seedFallbackBrowser(system) {
+                storage.log("перед назначением запомнен системный браузер для автоматического режима: \(system)")
+            } else {
+                // Это только заготовка для необязательного автоматического режима.
+                // Она не должна мешать включить обработку ссылок в режиме «спрашивать».
+                storage.log("не удалось запомнить системный браузер для автоматического режима: \(storage.lastError ?? "неизвестная ошибка")")
             }
-            storage.log("перед назначением запомнен браузер: \(system)")
-        } else if storage.settings.fallbackBrowserBundleID == nil {
-            Toast.show(L10n.text("Сначала выберите браузер для ссылок без правил"))
-            return
         }
         let status = LSSetDefaultHandlerForURLScheme("http" as CFString, selfBundleID as CFString)
         let statusSecure = LSSetDefaultHandlerForURLScheme("https" as CFString, selfBundleID as CFString)
-        storage.log("назначение браузером по умолчанию: http=\(status) https=\(statusSecure)")
+        storage.log("назначение обработчиком ссылок: http=\(status) https=\(statusSecure)")
         if status != 0 || statusSecure != 0 {
             Toast.show(L10n.text("Не удалось назначить автоматически"),
                        detail: L10n.text("Системные настройки → Рабочий стол и Dock → Веб-браузер по умолчанию"))
         } else {
-            Toast.show(L10n.text("Link Shift назначен браузером по умолчанию"))
+            Toast.show(L10n.text("Link Shift теперь обрабатывает ссылки из других приложений"))
         }
     }
 

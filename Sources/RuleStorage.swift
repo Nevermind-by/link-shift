@@ -249,27 +249,27 @@ final class RuleStorage {
         }
     }
 
-    /// Автоматически запоминает системный браузер только при первом запуске.
-    /// Явный выбор пользователя не перезаписывается при следующих запусках.
     @discardableResult
-    func seedFallbackBrowser(_ bundleID: String) -> Bool {
-        guard settings.fallbackBrowserBundleID == nil else { return true }
-        return updateFallbackBrowser(bundleID)
-    }
-
-    @discardableResult
-    func markPrompted(sourceBundleID: String?, appHost: String?) -> Bool {
-        if let sourceBundleID { settings.promptedSourceBundleIDs.insert(sourceBundleID) }
-        if let appHost { settings.promptedAppHosts.insert(Rule.normalizeHost(appHost)) }
+    func updateUnmatchedRuleBehavior(_ behavior: UnmatchedRuleBehavior) -> Bool {
+        let previous = settings
+        settings.unmatchedRuleBehavior = behavior
         do {
             try persistSettings()
             lastError = nil
             return true
         } catch {
-            // Сохраняем отметку в памяти до завершения процесса, чтобы не повторять диалог.
+            settings = previous
             record(error)
             return false
         }
+    }
+
+    /// Автоматически запоминает системный браузер, пока браузер для ссылок
+    /// без правила ещё не выбран. Он используется только в режиме openBrowser.
+    @discardableResult
+    func seedFallbackBrowser(_ bundleID: String) -> Bool {
+        guard settings.fallbackBrowserBundleID == nil else { return true }
+        return updateFallbackBrowser(bundleID)
     }
 
     func export(to url: URL) throws {

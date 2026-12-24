@@ -35,6 +35,22 @@ struct UISmokeTests {
         views(in: root).compactMap { ($0 as? NSTextField)?.stringValue }.filter { !$0.isEmpty }
     }
 
+    static func visibleLabels(in root: NSView?) -> [String] {
+        views(in: root).compactMap { view in
+            guard let field = view as? NSTextField, !field.stringValue.isEmpty, isVisible(field) else { return nil }
+            return field.stringValue
+        }
+    }
+
+    static func isVisible(_ view: NSView) -> Bool {
+        var current: NSView? = view
+        while let item = current {
+            if item.isHidden { return false }
+            current = item.superview
+        }
+        return true
+    }
+
     static func edit(_ field: NSTextField, to value: String) {
         field.stringValue = value
         let note = Notification(name: NSControl.textDidChangeNotification, object: field)
@@ -103,6 +119,9 @@ struct UISmokeTests {
                          ?? fm.temporaryDirectory.appendingPathComponent("link-shift-snapshots").path)
 
         let controller = SettingsWindowController(storage: storage)
+        var linkShiftHandlesLinks = false
+        controller.isDefaultBrowser = { linkShiftHandlesLinks }
+        controller.systemBrowserName = { "Firefox" }
         controller.showRules()
         settle(0.3)
         guard let main = NSApp.windows.first(where: { $0.title == "Link Shift" && $0.isVisible }) else {
@@ -139,7 +158,64 @@ struct UISmokeTests {
         check(labels(in: main.contentView).contains("Основные"), "карточка основных настроек видна")
         check(labels(in: main.contentView).contains("Ссылки"), "карточка ссылок видна")
         check(!labels(in: main.contentView).contains("Загружать иконки сайтов"), "настройка сетевых иконок удалена")
+        check(labels(in: main.contentView).contains("Обработка ссылок из других приложений"),
+              "вместо неоднозначного «браузер по умолчанию» показана обработка ссылок из приложений")
+        check(button("Включить Link Shift", in: main.contentView) != nil, "кнопка включения обработки ссылок доступна")
+        check(button("Назначить Link Shift", in: main.contentView) == nil, "старая неясная подпись кнопки удалена")
+        check(visibleLabels(in: main.contentView).contains { $0.contains("открывает Firefox") },
+              "при выключенной обработке показан фактический системный браузер Firefox")
+        check(labels(in: main.contentView).contains("Если правило не найдено"),
+              "режим для ссылок без правила виден в настройках")
+        guard let behavior = views(in: main.contentView).compactMap({ $0 as? NSPopUpButton }).first(where: {
+            $0.accessibilityLabel() == "Если правило не найдено"
+        }), let fallback = views(in: main.contentView).compactMap({ $0 as? NSPopUpButton }).first(where: {
+            $0.accessibilityLabel() == "Браузер для ссылок без правила"
+        }) else {
+            print("FAIL: контролы режима без правила не найдены")
+            exit(1)
+        }
+        check(behavior.titleOfSelectedItem == "Спрашивать, куда открыть", "по умолчанию выбран вопрос о том, куда открыть")
+        check(!isVisible(fallback), "при вопросе выбор браузера без правила скрыт")
+        check(!labels(in: main.contentView).contains("Запасной браузер"), "старое название запасного браузера удалено")
         snapshot(main, named: "settings-light-960", directory: output)
+
+        // Когда обработчик ссылок включён, вместо кнопки виден статус и понятное описание.
+        linkShiftHandlesLinks = true
+        controller.refresh()
+        settle(0.15)
+        check(visibleLabels(in: main.contentView).contains("Включено"), "включённая обработка показывает статус")
+        check(visibleLabels(in: main.contentView).contains {
+            $0.contains("Link Shift получает ссылки http и https")
+        }, "включённая обработка объясняет, какие ссылки получает Link Shift")
+        check(button("Включить Link Shift", in: main.contentView).map { !isVisible($0) } ?? false,
+              "кнопка включения скрыта, когда обработка уже включена")
+        snapshot(main, named: "settings-enabled-light-960", directory: output)
+        linkShiftHandlesLinks = false
+        controller.refresh()
+        settle(0.15)
+
+        // Автоматический режим явно включает выбор браузера и сохраняет решение.
+        behavior.selectItem(at: 1)
+        if let action = behavior.action, let target = behavior.target {
+            _ = NSApp.sendAction(action, to: target, from: behavior)
+        }
+        settle(0.15)
+        check(storage.settings.unmatchedRuleBehavior == .openBrowser, "автоматический режим сохранён из настроек")
+        check(isVisible(fallback), "в автоматическом режиме виден выбор браузера без правила")
+        check(labels(in: main.contentView).contains("Браузер для ссылок без правила"),
+              "подпись выбора браузера стала понятной")
+        check(!labels(in: main.contentView).contains("Запасной браузер"), "старая подпись не осталась в интерфейсе")
+        snapshot(main, named: "settings-auto-light-960", directory: output)
+        main.setFrame(NSRect(x: main.frame.origin.x, y: main.frame.origin.y, width: 760, height: 520), display: true)
+        settle(0.2)
+        snapshot(main, named: "settings-auto-light-760", directory: output)
+        behavior.selectItem(at: 0)
+        if let action = behavior.action, let target = behavior.target {
+            _ = NSApp.sendAction(action, to: target, from: behavior)
+        }
+        settle(0.15)
+        check(storage.settings.unmatchedRuleBehavior == .ask, "возврат к вопросу сохранён из настроек")
+        check(!isVisible(fallback), "после возврата выбор браузера снова скрыт")
 
         // Минимальный размер: оба раздела обязаны уместиться без горизонтального обрезания.
         main.setFrame(NSRect(x: main.frame.origin.x, y: main.frame.origin.y, width: 760, height: 520), display: true)
@@ -166,6 +242,11 @@ struct UISmokeTests {
         check(labels(in: route.contentView).contains { $0.contains("Google Chrome") }, "проверка показывает Google Chrome")
         check(labels(in: route.contentView).contains { $0.contains("github.com/org/**") }, "проверка показывает сработавшее правило")
         snapshot(route, named: "route-check-dark", directory: output)
+        edit(urlField, to: "https://unmatched.example/a")
+        button("Проверить", in: route.contentView)?.performClick(nil)
+        settle(0.1)
+        check(labels(in: route.contentView).contains { $0.contains("Link Shift покажет окно выбора") },
+              "проверка ссылки без правила обещает окно выбора даже при сохранённом Safari")
         route.close()
 
         // Шаг 1: вставленная ссылка разбирается и показывает будущую область правила.
