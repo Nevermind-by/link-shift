@@ -106,7 +106,14 @@ final class TargetTile: NSView {
         setAccessibilityRole(.button)
         let label = [target.title, target.subtitle].compactMap { $0 }.joined(separator: ", ")
         setAccessibilityLabel(label)
-        setAccessibilityHelp(L10n.format("Наберите %@ или нажмите Enter, чтобы открыть", String(index + 1)))
+        setAccessibilityHelp(L10n.text("Открыть ссылку в этом приложении"))
+    }
+
+    /// NSView не обрабатывает нажатие кастомной кнопки сам: без этого VoiceOver-активация
+    /// (VO+Space) на плитке ничего не делает. onSelect вызывает PickerController.choose.
+    override func accessibilityPerformPress() -> Bool {
+        onSelect()
+        return true
     }
 
     @available(*, unavailable)
@@ -225,6 +232,7 @@ final class PickerController: NSObject, NSWindowDelegate, NSSearchFieldDelegate 
         // перестаёт читаться глазами. Фильтр идёт по названию, подписи и Bundle ID.
         let search = NSSearchField()
         search.placeholderString = L10n.text("Поиск по названию или Bundle ID")
+        search.setAccessibilityLabel(L10n.text("Поиск по названию или Bundle ID"))
         search.delegate = self
         search.target = self
         search.action = #selector(commitSearch)
@@ -343,8 +351,10 @@ final class PickerController: NSObject, NSWindowDelegate, NSSearchFieldDelegate 
             if !targets.isEmpty { choose(index: 0) }
             return true
         }
-        // Пока человек печатает в поиске, цифры принадлежат строке запроса.
-        if panel?.firstResponder is NSTextView { return false }
+        // Пока в поиске есть запрос, цифры принадлежат строке запроса.
+        // В пустом поле цифра - ускоритель плитки: панель открывается с фокусом в поиске,
+        // и без этого подсказка «Цифра или Enter» не работала бы в исходном состоянии.
+        if panel?.firstResponder is NSTextView, !(searchField?.stringValue.isEmpty ?? true) { return false }
         guard let chars = event.charactersIgnoringModifiers,
               chars.count == 1,
               let digit = Int(chars), digit >= 0, digit <= 9 else {

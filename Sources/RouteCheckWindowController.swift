@@ -216,5 +216,11 @@ final class RouteCheckWindowController: NSObject, NSWindowDelegate, NSTextFieldD
                     ?? L10n.text("Правило не найдено. Включён автоматический режим: ссылка откроется в выбранном браузере.")
             }
         }
+        // Результат появляется ниже кнопки без переноса фокуса. Озвучиваем его явно:
+        // иначе VoiceOver после нажатия «Проверить» молчит об изменившемся тексте.
+        let spoken = errorLabel.isHidden
+            ? [resultTitle.stringValue, resultDetail.stringValue].filter { !$0.isEmpty }.joined(separator: ". ")
+            : errorLabel.stringValue
+        AccessibilityAnnouncer.announce(spoken)
     }
 }

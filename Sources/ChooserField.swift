@@ -157,6 +157,7 @@ final class SearchChooser: NSObject, NSSearchFieldDelegate, NSTableViewDataSourc
         let container = NSView(frame: NSRect(x: 0, y: 0, width: 340, height: 300))
 
         searchField.placeholderString = L10n.text("Поиск по названию или Bundle ID")
+        searchField.setAccessibilityLabel(L10n.text("Поиск по названию или Bundle ID"))
         searchField.stringValue = ""
         searchField.delegate = self
         searchField.target = self

@@ -69,6 +69,10 @@ enum Toast {
         panel.orderFrontRegardless()
         window = panel
 
+        // Тост исчезает сам и ничего не фокусирует, поэтому без отдельного запроса
+        // VoiceOver не узнаёт о подтверждении или ошибке.
+        AccessibilityAnnouncer.announce([text, detail].compactMap { $0 }.joined(separator: ". "))
+
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.15
             panel.animator().alphaValue = 1
