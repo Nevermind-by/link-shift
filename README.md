@@ -6,15 +6,13 @@ Link Shift - приложение для строки меню macOS, котор
 
 ## Скриншоты
 
-Снимки сделаны на демонстрационных данных: публичные сайты `figma.com`, `linear.app`, `github.com` и `docs.google.com`. Личные правила не показаны.
+![Правила](docs/screenshots/rules-dark.png)
 
-![Правила Link Shift в тёмной теме: четыре демо-правила, сгруппированные по источнику](docs/screenshots/rules-dark.png)
+![Настройки](docs/screenshots/settings-light.png)
 
-![Настройки Link Shift в светлой теме](docs/screenshots/settings-light.png)
+![Быстрое добавление правила](docs/screenshots/quick-add-dark.png)
 
-![Быстрое добавление правила: разбор демо-ссылки notion.so перед редактором](docs/screenshots/quick-add-dark.png)
-
-![Проверка ссылки: демо-ссылка github.com открывается в Google Chrome по правилу github.com/org/**](docs/screenshots/route-check-dark.png)
+![Проверка ссылки](docs/screenshots/route-check-dark.png)
 
 ## Установка
 
