@@ -71,7 +71,7 @@ final class QuickAddWindowController: NSObject, NSTextFieldDelegate {
         scopePopup.widthAnchor.constraint(equalToConstant: 300).isActive = true
 
         errorLabel.font = .systemFont(ofSize: 12)
-        errorLabel.textColor = .systemRed
+        errorLabel.textColor = RulePalette.errorText
         errorLabel.maximumNumberOfLines = 2
         errorLabel.lineBreakMode = .byWordWrapping
         errorLabel.isHidden = true
@@ -87,14 +87,9 @@ final class QuickAddWindowController: NSObject, NSTextFieldDelegate {
         continueButton.target = self
         continueButton.action = #selector(continueTapped)
         continueButton.bezelStyle = .rounded
-        continueButton.bezelColor = .controlAccentColor
-        continueButton.attributedTitle = NSAttributedString(
-            string: continueButton.title,
-            attributes: [.foregroundColor: NSColor.white,
-                         .font: NSFont.systemFont(ofSize: 13, weight: .medium)]
-        )
         continueButton.keyEquivalent = "\r"
         continueButton.heightAnchor.constraint(equalToConstant: 32).isActive = true
+        styleContinueButton()
 
         let buttons = NSStackView(views: [cancel, NSView(), manual, continueButton])
         buttons.orientation = .horizontal
@@ -154,6 +149,7 @@ final class QuickAddWindowController: NSObject, NSTextFieldDelegate {
             previewLabel.stringValue = L10n.text("Здесь появится сайт и путь из ссылки.")
             errorLabel.stringValue = raw.isEmpty ? "" : L10n.text("Нужна полная ссылка http:// или https:// с доменом.")
             errorLabel.isHidden = raw.isEmpty
+            styleContinueButton()
             return
         }
         continueButton.isEnabled = true
@@ -169,6 +165,19 @@ final class QuickAddWindowController: NSObject, NSTextFieldDelegate {
             L10n.format("Путь в ссылке: %@", draft.path),
             L10n.format("Правило сработает: %@", scope)
         ].joined(separator: "\n")
+        styleContinueButton()
+    }
+
+    /// Акцентная заливка только у доступной кнопки. Выключенная primary-кнопка
+    /// должна выглядеть выключенной, а не синей с почти невидимым заголовком.
+    private func styleContinueButton() {
+        let enabled = continueButton.isEnabled
+        continueButton.bezelColor = enabled ? .controlAccentColor : nil
+        continueButton.attributedTitle = NSAttributedString(
+            string: continueButton.title,
+            attributes: [.foregroundColor: enabled ? NSColor.white : NSColor.labelColor,
+                         .font: NSFont.systemFont(ofSize: 13, weight: .medium)]
+        )
     }
 
     @objc private func continueTapped() {

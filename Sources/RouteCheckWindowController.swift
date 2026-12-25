@@ -102,7 +102,7 @@ final class RouteCheckWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         resultCard.isHidden = true
 
         errorLabel.font = .systemFont(ofSize: 12)
-        errorLabel.textColor = .systemRed
+        errorLabel.textColor = RulePalette.errorText
         errorLabel.maximumNumberOfLines = 2
         errorLabel.lineBreakMode = .byWordWrapping
         errorLabel.isHidden = true
@@ -204,7 +204,7 @@ final class RouteCheckWindowController: NSObject, NSWindowDelegate, NSTextFieldD
             resultDetail.stringValue = L10n.text("Link Shift покажет окно выбора: куда открыть ссылку и запомнить ли выбор.")
         case .destination(let name, let kind, let rule, let warning):
             if let warning {
-                resultTitle.textColor = .systemOrange
+                resultTitle.textColor = RulePalette.warningText
                 resultTitle.stringValue = L10n.text("Маршрут не сработает")
                 var lines = [warning]
                 if let rule { lines.append(L10n.format("Правило: %@", rule)) }

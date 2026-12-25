@@ -7,6 +7,11 @@ enum RulePalette {
     static let hover = dynamic(dark: (0.235, 0.222, 0.228), light: (0.955, 0.951, 0.964))
     static let selection = dynamic(dark: (0.255, 0.239, 0.247), light: (0.878, 0.898, 0.941))
     static let control = dynamic(dark: (0.118, 0.110, 0.114), light: (1, 1, 1))
+    /// Текст ошибок и предупреждений. Системные systemRed и systemOrange для
+    /// мелкого текста дают 1,9-3,8:1 на светлых подложках, поэтому в светлой теме
+    /// берём затемнённые варианты, а в тёмной - осветлённый красный.
+    static let errorText = dynamic(dark: (1.0, 0.55, 0.51), light: (0.70, 0.15, 0.12))
+    static let warningText = dynamic(dark: (0.941, 0.592, 0.282), light: (0.59, 0.294, 0))
 
     private static func dynamic(dark: (CGFloat, CGFloat, CGFloat),
                                 light: (CGFloat, CGFloat, CGFloat)) -> NSColor {

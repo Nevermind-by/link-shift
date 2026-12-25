@@ -863,7 +863,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSSearchFieldD
 
         let detail = NSTextField(labelWithString: filtered
             ? L10n.text("Измените запрос или сбросьте фильтр по приложению.")
-            : L10n.text("Ссылки открываются в браузере по умолчанию. Добавьте правило, чтобы отправлять сайт или приложение в нужное место."))
+            : L10n.text("Без правил действует настройка «Если правило не найдено». Добавьте первое правило."))
         detail.font = .systemFont(ofSize: 12)
         detail.textColor = .secondaryLabelColor
         detail.alignment = .center
@@ -1045,7 +1045,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSSearchFieldD
 
         let error = NSTextField(labelWithString: "")
         error.font = .systemFont(ofSize: 11)
-        error.textColor = .systemRed
+        error.textColor = RulePalette.errorText
         error.isHidden = true
         error.maximumNumberOfLines = 2
         editorErrorLabel = error
@@ -1168,15 +1168,15 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSSearchFieldD
             editorErrorLabel.stringValue = L10n.format("Такое правило уже есть: %@. Измените путь или источник.",
                                                        describe(duplicate))
             // До первого ввода это подсказка о состоянии списка, а не ошибка ввода.
-            editorErrorLabel.textColor = editorTouched ? .systemRed : .secondaryLabelColor
+            editorErrorLabel.textColor = editorTouched ? RulePalette.errorText : .secondaryLabelColor
             editorErrorLabel.isHidden = false
         } else if isUnsupported {
             editorErrorLabel.stringValue = L10n.text("Это приложение не поддерживает выбранный способ открытия. Выберите браузер или проверенную интеграцию.")
-            editorErrorLabel.textColor = .systemRed
+            editorErrorLabel.textColor = RulePalette.errorText
             editorErrorLabel.isHidden = false
         } else if host == nil && path == nil && editorTouched {
             editorErrorLabel.stringValue = L10n.text("Без сайта и пути правило перехватит все ссылки.")
-            editorErrorLabel.textColor = .systemOrange
+            editorErrorLabel.textColor = RulePalette.warningText
             editorErrorLabel.isHidden = false
         } else {
             editorErrorLabel.isHidden = true

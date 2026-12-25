@@ -220,7 +220,7 @@
 "Сбросить поиск" = "Reset search";
 "Сейчас ссылки обрабатывает %@. Пока Link Shift не назначен, правила не работают." = "%@ handles links right now. Until Link Shift is the default browser, rules do not apply.";
 "Сортировать по %@" = "Sort by %@";
-"Ссылки открываются в браузере по умолчанию. Добавьте правило, чтобы отправлять сайт или приложение в нужное место." = "Links open in the default browser. Add a rule to send a site or app somewhere else.";
+"Без правил действует настройка «Если правило не найдено». Добавьте первое правило." = "Links with no matching rule follow the “If no rule matches” setting. Add your first rule.";
 "Такое правило уже есть: %@. Измените путь или источник." = "That rule already exists: %@. Change the path or source.";
 "Фильтр по приложению" = "Filter by app";
 "Шаблон пути: * внутри сегмента, ** через /" = "Path pattern: * within a segment, ** across /";
