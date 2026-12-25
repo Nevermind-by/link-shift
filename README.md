@@ -8,7 +8,7 @@ Link Shift - приложение для строки меню macOS. Оно о�
 
 ![Правила](docs/screenshots/rules-dark.png)
 
-![Настройки](docs/screenshots/settings-light.png)
+![Настройки](docs/screenshots/settings-dark.png)
 
 ![Быстрое добавление правила](docs/screenshots/quick-add-dark.png)
 
