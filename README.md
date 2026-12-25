@@ -4,6 +4,18 @@
 
 Link Shift - приложение для строки меню macOS, которое направляет ссылки `http` и `https` в браузеры и приложения по правилам для сайта, пути и приложения-источника.
 
+## Скриншоты
+
+Снимки сделаны на демонстрационных данных: публичные сайты `figma.com`, `linear.app`, `github.com` и `docs.google.com`. Личные правила не показаны.
+
+![Правила Link Shift в тёмной теме: четыре демо-правила, сгруппированные по источнику](docs/screenshots/rules-dark.png)
+
+![Настройки Link Shift в светлой теме](docs/screenshots/settings-light.png)
+
+![Быстрое добавление правила: разбор демо-ссылки notion.so перед редактором](docs/screenshots/quick-add-dark.png)
+
+![Проверка ссылки: демо-ссылка github.com открывается в Google Chrome по правилу github.com/org/**](docs/screenshots/route-check-dark.png)
+
 ## Установка
 
 1. Скачайте универсальный ZIP из [последнего релиза](https://github.com/Nevermind-by/link-shift/releases/latest). Требуется macOS 13 или новее.
